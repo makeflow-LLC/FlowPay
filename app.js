@@ -384,7 +384,7 @@ function buildCode() {
     const { phone, amount, pin } = formValues();
     const full = isValidTo(phone) && isValidAmt(amount);
     const okPin = /^\d{4}$/.test(pin);
-    if (tab === 'jawwal') return okPin && full ? `*110*${jawwalType}*${pin}*${phone}*${amount}*1#` : `*110*${jawwalType}#`;
+    if (tab === 'jawwal') return okPin && full ? `*110*${jawwalType}*${phone}*${amount}*${pin}#` : `*110*${jawwalType}#`;
     // بال باي ترفض الرقم السري داخل الكود («Invalid Transaction Code»): تسأل عنه ثم عن
     // «1. تأكيد» أثناء الجلسة، فيُنسخ الرقم السري للصق
     if (tab === 'palpay') return full ? `*370*1*1*${phone}*${amount}#` : '*370*1#';
@@ -503,8 +503,9 @@ function confirmCall() {
 function maskPin(code) {
     const pin = currentPin();
     if (!/^\d{4}$/.test(pin)) return code;
-    // الرقم السري يأتي مباشرة بعد بادئة الكود: *110*1*PIN* أو *267*PIN#
-    return code.replace(/^(\*110\*\d\*|\*267\*)\d{4}/, '$1••••');
+    // جوال باي: الرقم السري آخر الكود *110*1*PHONE*AMOUNT*PIN# — بنك فلسطين: *267*PIN#
+    if (/^\*110\*/.test(code)) return code.replace(/\*\d{4}#$/, '*••••#');
+    return code.replace(/^(\*267\*)\d{4}/, '$1••••');
 }
 
 // ماذا سيحدث بعد الاتصال — حتى لا يتفاجأ المستخدم بالقائمة
