@@ -155,7 +155,11 @@
         <button onclick="shareApp()">📤 شارك التطبيق</button>
         <button onclick="sendFeedback()">💬 اقتراح أو مساعدة</button>
     </div>
-    <p class="disclaimer">فلو باي أداة مستقلة، غير تابعة لجوال باي أو بال باي أو بنك فلسطين.<br>التحويل يتم عبر شبكة الاتصالات مباشرةً · من تطوير MakeFlow</p>
+    <p class="disclaimer">فلو باي أداة مستقلة، غير تابعة لجوال باي أو بال باي أو بنك فلسطين.<br>التحويل يتم عبر شبكة الاتصالات مباشرةً</p>
+    <a class="made-by" href="https://play.google.com/store/apps/details?id=com.makeflow.flowpay" target="_blank" rel="noopener">
+        <span>فلو باي أحد منتجات</span>
+        <img src="img/makeflow.png" alt="MakeFlow" width="120" height="35" loading="lazy">
+    </a>
     </div><!-- end sendSection -->
 
 </div><!-- end pageHome -->
@@ -287,6 +291,7 @@
 <div class="overlay" id="ovReply"><div class="modal center">
     <div class="reply-icon" id="replyIcon">?</div>
     <h3 id="replyTitle">رد المحفظة</h3>
+    <p class="reply-done" id="replyDone" hidden></p>
     <p class="ussd-msg" id="replyMsg" hidden></p>
     <p class="hint" id="replyHint"></p>
     <div class="modal-btns">
@@ -394,6 +399,10 @@
             <button class="promo-wa" onclick="openWhatsApp()">💬 واتساب الدعم</button>
             <button class="promo-share" onclick="closeOv('ovHelp');shareApp()">📤 شارك التطبيق</button>
         </div>
+    </div>
+    <div class="made-by">
+        <span>فلو باي أحد منتجات</span>
+        <img src="img/makeflow.png" alt="MakeFlow" width="120" height="35" loading="lazy">
     </div>
     <div class="modal-btns">
         <button class="m-primary" onclick="closeOv('ovHelp')">فهمت! 👍</button>
