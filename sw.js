@@ -20,7 +20,7 @@ const ASSETS = [
   './img/og-image.png'
 ];
 // شعارات المحافظ قد لا تكون موجودة — لا نُفشل التثبيت بسببها
-const OPTIONAL = ['./img/jawwalpay.png', './img/palpay.png', './img/bop.png'];
+const OPTIONAL = ['./img/makeflow.png', './img/jawwalpay.png', './img/palpay.png', './img/bop.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(cache =>

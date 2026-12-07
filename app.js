@@ -7,6 +7,7 @@
 
 const APP_VERSION = '__BUILD__';
 const APP_URL = 'https://flowpay.sbs/';
+const PLAY_URL = 'https://play.google.com/store/apps/details?id=com.makeflow.flowpay';
 const SUPPORT_WA = '970597750343';
 
 const SVC = {
@@ -84,8 +85,9 @@ function normalizePhone(raw) {
     return p;
 }
 function isValidPh(p) { return /^05\d{8}$/.test(p); }
-// «دفع لتاجر» في جوال باي يقبل رقم التاجر، وهو ليس بالضرورة رقم جوال
-function isMerchant() { return tab === 'jawwal' && jawwalType === '2'; }
+// «دفع لتاجر» (جوال باي وبال باي) يقبل رقم التاجر، وهو ليس بالضرورة رقم جوال
+function hasTypes(svc) { return svc === 'jawwal' || svc === 'palpay'; }
+function isMerchant() { return hasTypes(tab) && jawwalType === '2'; }
 function isValidTo(p) { return isMerchant() ? /^\d{4,12}$/.test(p) : isValidPh(p); }
 function cleanAmount(raw) {
     let a = toDigits(raw).replace(/[٫,]/g, '.').replace(/[^\d.]/g, '');
@@ -240,7 +242,7 @@ function selectService(svc) {
     document.body.classList.add('has-action');
     $('scanCta').hidden = true;
     const bop = svc === 'bop';
-    $('jawwalTypeGroup').hidden = svc !== 'jawwal';
+    $('jawwalTypeGroup').hidden = !hasTypes(svc);
     $('phoneGroup').hidden = bop;
     $('amountGroup').hidden = bop;
     setBeneficiaries(false);
@@ -330,7 +332,7 @@ function pastePhone() {
 function setJawwalType(type) { vib(); jawwalType = type; updateTypeUI(); onPhoneInput(); }
 function updateTypeUI() {
     document.querySelectorAll('#jawwalTypeGroup button').forEach(b => b.classList.toggle('active', b.dataset.type === jawwalType));
-    $('phoneLabel').textContent = tab === 'jawwal' ? (jawwalType === '2' ? 'رقم التاجر' : 'رقم الصديق') : 'رقم المحوّل إليه';
+    $('phoneLabel').textContent = hasTypes(tab) ? (jawwalType === '2' ? 'رقم التاجر' : 'رقم الصديق') : 'رقم المحوّل إليه';
 }
 
 // آخر من حوّلت لهم بهذه المحفظة — تظهر كاقتراحات فقط حين تضغط على حقل الرقم وهو فارغ
@@ -387,7 +389,11 @@ function buildCode() {
     if (tab === 'jawwal') return okPin && full ? `*110*${jawwalType}*${phone}*${amount}*${pin}#` : `*110*${jawwalType}#`;
     // بال باي ترفض الرقم السري داخل الكود («Invalid Transaction Code»): تسأل عنه ثم عن
     // «1. تأكيد» أثناء الجلسة، فيُنسخ الرقم السري للصق
-    if (tab === 'palpay') return full ? `*370*1*1*${phone}*${amount}#` : '*370*1#';
+    // دفع لتاجر: *370*2*MERCHANT*AMOUNT#
+    if (tab === 'palpay') {
+        if (jawwalType === '2') return full ? `*370*2*${phone}*${amount}#` : '*370*2#';
+        return full ? `*370*1*1*${phone}*${amount}#` : '*370*1#';
+    }
     if (tab === 'bop') return okPin ? `*267*${pin}#` : '*267#';
     return '';
 }
@@ -490,7 +496,7 @@ function confirmCall() {
     }
     // قائمة البنك ليست تحويلاً فلا تحتاج تأكيدًا. كل تحويل يُعرض أولاً: المبلغ، والمستلم برقمه، والمحفظة
     if (tab === 'bop') { proceedCall(); return; }
-    const typeText = tab === 'jawwal' ? (jawwalType === '2' ? 'دفع لتاجر' : 'تحويل لصديق') : 'تحويل';
+    const typeText = hasTypes(tab) ? (jawwalType === '2' ? 'دفع لتاجر' : 'تحويل لصديق') : 'تحويل';
     const name = contactName(phone);
     let info = `<div class="confirm-main">${typeText}<br><span class="amt">${esc(amount)} شيكل</span><br>إلى ${name ? '<span class="who">' + esc(name) + '</span><br>' : ''}<span class="confirm-num">${esc(phone)}</span><br><small>عبر ${SVC[tab].name}</small></div>`;
     if (parseFloat(amount) > threshold()) info += '<div class="confirm-warn">⚠️ مبلغ كبير — تأكد جيداً</div>';
@@ -594,7 +600,7 @@ async function startTransfer() {
     // الحالة (نجح/فشل) يضعها المستخدم فقط، إن أراد.
     const entry = {
         id: newId(), service: SVC[svc].name, phone: bop ? '' : phone, amount: bop ? '' : amount,
-        transferType: svc === 'jawwal' ? (type === '2' ? 'تاجر' : 'صديق') : '',
+        transferType: hasTypes(svc) ? (type === '2' ? 'تاجر' : 'صديق') : '',
         ts: Date.now(), status: ''
     };
     hist.unshift(entry);
@@ -693,6 +699,14 @@ function showReply(res, svc) {
     $('ovReply').querySelector('.modal').className = 'modal center reply-' + kind;
     $('replyIcon').textContent = kind === 'ok' ? '✓' : kind === 'bad' ? '✕' : '?';
     $('replyTitle').textContent = kind === 'ok' ? 'تم التحويل بنجاح' : kind === 'bad' ? 'لم ينجح التحويل' : 'ما وصل رد من الشبكة';
+    // نجاح: نذكر المبلغ والرقم بوضوح تحت علامة الصح
+    const done = $('replyDone');
+    done.hidden = !(kind === 'ok' && h && h.amount);
+    if (!done.hidden) {
+        const name = contactName(h.phone);
+        done.innerHTML = 'تم تحويل مبلغ <b>' + esc(h.amount) + ' ₪</b> بنجاح<br>إلى ' + (h.transferType === 'تاجر' ? 'التاجر ' : 'الرقم ')
+            + '<b class="confirm-num">' + esc(h.phone) + '</b>' + (name ? '<br><span class="who">' + esc(name) + '</span>' : '');
+    }
     $('replyMsg').hidden = !msg;
     $('replyMsg').textContent = msg;
     $('replyHint').textContent = kind === 'ok'
@@ -785,7 +799,7 @@ function parsePayload(str) {
     phone = normalizePhone(phone);
     amount = toDigits(amount);
     if (svc !== 'jawwal' && svc !== 'palpay') return null;
-    if (svc !== 'jawwal' || type !== '2') { if (!isValidPh(phone)) return null; }
+    if (type !== '2') { if (!isValidPh(phone)) return null; }
     else if (!/^\d{4,12}$/.test(phone)) return null;
     if (!isValidAmt(amount)) return null;
     return { svc, phone, amount, type };
@@ -856,7 +870,7 @@ function pickScannedSvc(svc, type) {
 }
 function fillTransfer(p, msg) {
     if (curPage !== 'home') navTo('home');
-    jawwalType = p.svc === 'jawwal' ? p.type : '1';
+    jawwalType = hasTypes(p.svc) && p.type === '2' ? '2' : '1';
     $('phone').value = p.phone;
     $('amount').value = p.amount || '';
     $('phoneErr').classList.remove('show');
@@ -870,7 +884,7 @@ function fillTransfer(p, msg) {
 
 function shareApp() {
     vib();
-    shareText({ title: 'فلو باي', text: 'جرّب تطبيق فلو باي — يسهّل عليك التحويلات بضغطة واحدة!', url: APP_URL });
+    shareText({ title: 'فلو باي', text: 'جرّب تطبيق فلو باي من MakeFlow — يسهّل عليك التحويلات بضغطة واحدة!', url: PLAY_URL });
 }
 
 
@@ -1202,7 +1216,7 @@ function renderHistFull() {
             : `<div class="hist-mark"><button class="hm-yes" onclick="markHistStatus('${id}','نجح')">✓ نجح</button><button class="hm-no" onclick="markHistStatus('${id}','فشل')">✕ فشل</button></div>`;
         const status = h.amount ? `<br><span class="hist-status ${cls}">● ${esc(h.status || 'غير مؤكد')}</span>` : '';
         const k = svcKey(h.service);
-        const repeat = k && k !== 'bop' && isValidPh(h.phone) && isValidAmt(h.amount)
+        const repeat = k && k !== 'bop' && (isValidPh(h.phone) || (h.transferType === 'تاجر' && /^\d{4,12}$/.test(h.phone))) && isValidAmt(h.amount)
             ? `<button class="hist-repeat" onclick="repeatTransfer('${k}','${h.phone}','${esc(h.amount)}','${h.transferType === 'تاجر' ? '2' : '1'}')">🔁 كرّر</button>` : '';
         const who = h.phone ? ' ← <strong class="who">' + esc(names[h.phone] || h.phone) + '</strong>' : '';
         return `<div class="hist-item"><span class="hist-time">${esc(fmtDate(h))}</span><span class="svc">${esc(h.service)}${h.transferType ? ' · ' + esc(h.transferType) : ''}</span>${who}${h.amount ? '<br>المبلغ: <strong>' + esc(h.amount) + ' ₪</strong>' : ''}${status}${mark}${repeat}</div>`;
