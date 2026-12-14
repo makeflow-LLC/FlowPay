@@ -85,6 +85,8 @@ function normalizePhone(raw) {
     return p;
 }
 function isValidPh(p) { return /^05\d{8}$/.test(p); }
+// جوال فلسطيني فعلي (جوال 059 / أوريدو 056) — لا معرّف تاجر من كود QR مثل 050xxxxxxx
+function isMobile(p) { return /^05[69]\d{7}$/.test(p); }
 // «دفع لتاجر» (جوال باي وبال باي) يقبل رقم التاجر، وهو ليس بالضرورة رقم جوال
 function hasTypes(svc) { return svc === 'jawwal' || svc === 'palpay'; }
 function isMerchant() { return hasTypes(tab) && jawwalType === '2'; }
@@ -352,6 +354,8 @@ function onPhoneInput() {
     const el = $('phone');
     const v = normalizePhone(el.value);
     if (v !== el.value) el.value = v;
+    // اسم التاجر من الكود الممسوح يُربط بالرقم الذي كتبه المستخدم (يظهر في التأكيد ويُقترح عند الحفظ)
+    if (scanMerchantName && isMerchant() && isMobile(v) && !contactName(v)) scanNames[v] = scanMerchantName;
     const bad = !isMerchant() && v.length >= 2 && (v.startsWith('05') ? v.length > 10 : !/^(\+|00|9)/.test(v));
     $('phoneErr').classList.toggle('show', bad);
     el.classList.toggle('error', bad);
@@ -848,13 +852,29 @@ function parseMerchantQR(str) {
         const amount = isValidAmt(f['54'] || '') ? f['54'] : '';
         const name = (f['59'] || '').slice(0, 40);
         if (svc === 'palpay' && !isValidPh(account)) continue;
+        if (svc === 'jawwal' && !isMobile(account)) {
+            // معرّف التاجر في الكود (مثل 0500003703) يرفضه USSD جوال باي («الرجاء التأكد من رقم التاجر»)،
+            // والمطلوب جوال التاجر المطبوع تحت الكود. نأخذه من الحقل 62/02 إن وُجد، وإلا نطلبه من المستخدم
+            const addl = f['62'] && emvFields(f['62']);
+            const mobile = normalizePhone((addl && addl['02']) || '');
+            return { svc, phone: isMobile(mobile) ? mobile : '', amount, type: '2', name };
+        }
         return { svc, phone: account, amount, type: svc === 'jawwal' ? '2' : '1', name };
     }
     return null;
 }
 
-let pendingScan = null;
+let pendingScan = null, scanMerchantName = '';
 function handleScanned(p) {
+    scanMerchantName = '';
+    if (p.svc && !p.phone) {
+        // كود تاجر جوال باي بلا رقم جوال: نجهّز «دفع لتاجر» ونطلب الرقم المطبوع على اللافتة
+        fillTransfer(p, '');
+        scanMerchantName = p.name;
+        toast((p.name ? 'تاجر: ' + p.name + ' — ' : '') + 'اكتب رقم التاجر المطبوع تحت الكود');
+        setTimeout(() => $('phone').focus(), 350);
+        return;
+    }
     if (p.name) scanNames[p.phone] = p.name;
     if (p.svc) { fillTransfer(p, p.name ? 'تاجر: ' + p.name : 'تم مسح QR'); return; }
     pendingScan = p;
@@ -869,6 +889,7 @@ function pickScannedSvc(svc, type) {
     if (p) fillTransfer({ ...p, svc, type }, 'تم مسح QR');
 }
 function fillTransfer(p, msg) {
+    scanMerchantName = '';
     if (curPage !== 'home') navTo('home');
     jawwalType = hasTypes(p.svc) && p.type === '2' ? '2' : '1';
     $('phone').value = p.phone;
@@ -876,6 +897,7 @@ function fillTransfer(p, msg) {
     $('phoneErr').classList.remove('show');
     $('phone').classList.remove('error');
     selectService(p.svc);
+    if (!msg) return;
     const who = contactName(p.phone) || p.phone;
     if (p.amount) toast(msg + ': ' + p.amount + ' ₪ → ' + who);
     else { toast(msg + ' — اكتب المبلغ'); setTimeout(() => $('amount').focus(), 350); }
